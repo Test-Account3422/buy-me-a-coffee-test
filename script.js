@@ -15,6 +15,18 @@ const CURRENCIES = {
 
 const PRESET_USD_AMOUNTS = [3, 5, 10];
 
+// Real IRL donations — hardcoded so they survive the admin "reset" button
+// (which only clears localStorage) and any Vercel redeploy. ts values are
+// small sequential integers just to fix their relative order; any real
+// future donation (ts = Date.now()) will still sort after them as "recent".
+const SEED_SUPPORTERS = [
+  { name: '', message: '', nativeAmount: 3, nativeCurrency: 'USD', usdAmount: 3, ts: 1 },
+  { name: 'Ahmed', message: '', nativeAmount: 36.72, nativeCurrency: 'AED', usdAmount: 10.00, ts: 2 },
+  { name: '', message: '', nativeAmount: 1000, nativeCurrency: 'AED', usdAmount: 272.30, ts: 3 },
+  { name: 'Amanda', message: '', nativeAmount: 10000, nativeCurrency: 'USD', usdAmount: 10000, ts: 4 },
+  { name: '', message: '', nativeAmount: 200, nativeCurrency: 'AED', usdAmount: 54.46, ts: 5 }
+];
+
 const amountGrid = document.getElementById('amountGrid');
 const customAmountInput = document.getElementById('customAmount');
 const currencySymbolEl = document.getElementById('currencySymbol');
@@ -44,7 +56,7 @@ const supportersListEl = document.getElementById('supportersList');
 let selectedAmount = PRESET_USD_AMOUNTS[0];
 let currentCurrency = 'USD';
 
-function loadSupporters() {
+function loadStoredSupporters() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     return raw ? JSON.parse(raw) : [];
@@ -53,8 +65,14 @@ function loadSupporters() {
   }
 }
 
-function saveSupporters(list) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+function loadSupporters() {
+  return [...SEED_SUPPORTERS, ...loadStoredSupporters()];
+}
+
+function addSupporter(entry) {
+  const stored = loadStoredSupporters();
+  stored.push(entry);
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
 }
 
 function formatMoney(amount, currency) {
@@ -71,7 +89,7 @@ function fromUsd(usdAmount, currency) {
 }
 
 function renderStats(list) {
-  const total = list.reduce((sum, s) => sum + s.usdAmount, 0);
+  const total = list.reduce((sum, s) => sum + (s.usdAmount ?? s.amount ?? 0), 0);
   supporterCountEl.textContent = list.length;
   totalRaisedEl.textContent = formatMoney(total, 'USD');
 }
@@ -98,7 +116,7 @@ function renderSupporters() {
 
     const amountSpan = document.createElement('span');
     amountSpan.className = 'supporter-amount';
-    amountSpan.textContent = formatMoney(s.nativeAmount, s.nativeCurrency || 'USD');
+    amountSpan.textContent = formatMoney(s.nativeAmount ?? s.amount ?? 0, s.nativeCurrency || s.currency || 'USD');
 
     row.appendChild(nameSpan);
     row.appendChild(amountSpan);
@@ -229,8 +247,7 @@ if (window.paypal) {
         const capturedValue = details.purchase_units?.[0]?.payments?.captures?.[0]?.amount?.value;
         const usdAmount = capturedValue !== undefined ? parseFloat(capturedValue) : toUsd(nativeAmount, nativeCurrency);
 
-        const list = loadSupporters();
-        list.push({
+        addSupporter({
           name: nameInput.value.trim(),
           message: messageInput.value.trim(),
           nativeAmount,
@@ -238,7 +255,6 @@ if (window.paypal) {
           usdAmount,
           ts: Date.now()
         });
-        saveSupporters(list);
         renderSupporters();
 
         successText.textContent = `Your ${formatMoney(usdAmount, 'USD')} coffee is on its way.`;
