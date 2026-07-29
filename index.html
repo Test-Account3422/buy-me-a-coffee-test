@@ -21,27 +21,42 @@
       </div>
       <div class="stat">
         <span class="stat-value" id="totalRaised">$0</span>
-        <span class="stat-label">raised</span>
+        <span class="stat-label" id="statsCurrencyNote">raised in USD</span>
       </div>
     </div>
   </header>
 
   <main class="card">
-    <h2>Choose an amount</h2>
+    <div class="card-header-row">
+      <h2>Choose an amount</h2>
+      <div class="currency-select-wrap">
+        <label for="currencySelect">Currency</label>
+        <select id="currencySelect">
+          <option value="USD">USD — $</option>
+          <option value="EUR">EUR — €</option>
+          <option value="GBP">GBP — £</option>
+          <option value="CAD">CAD — CA$</option>
+          <option value="AUD">AUD — A$</option>
+          <option value="JPY">JPY — ¥</option>
+        </select>
+      </div>
+    </div>
 
     <div class="amount-grid" id="amountGrid">
-      <button class="amount-btn" data-amount="3">☕ $3</button>
-      <button class="amount-btn" data-amount="5">☕☕ $5</button>
-      <button class="amount-btn" data-amount="10">☕☕☕ $10</button>
+      <button class="amount-btn" data-amount="3" data-cups="☕"></button>
+      <button class="amount-btn" data-amount="5" data-cups="☕☕"></button>
+      <button class="amount-btn" data-amount="10" data-cups="☕☕☕"></button>
     </div>
 
     <div class="custom-amount">
       <label for="customAmount">Or enter a custom amount</label>
       <div class="custom-amount-input">
-        <span class="currency">$</span>
+        <span class="currency" id="currencySymbol">$</span>
         <input type="number" id="customAmount" min="1" max="10000" step="1" placeholder="15">
       </div>
     </div>
+
+    <p class="currency-note">Amounts are the same number in whatever currency you pick (no currency conversion) — just for testing PayPal's multi-currency checkout.</p>
 
     <div class="field">
       <label for="name">Your name <span class="optional">(optional)</span></label>
@@ -53,11 +68,11 @@
       <textarea id="message" maxlength="200" rows="3" placeholder="Great work, keep it up!"></textarea>
     </div>
 
-    <button class="support-btn" id="supportBtn">
-      <span id="supportBtnLabel">Support — $3</span>
-    </button>
+    <div id="amountWarning" class="amount-warning hidden">Enter an amount of at least $1.</div>
 
-    <p class="disclaimer">🧪 Test mode: clicking "Support" simulates a payment. Nothing is charged and no real transaction occurs.</p>
+    <div id="paypal-button-container"></div>
+
+    <p class="disclaimer">🧪 Sandbox test mode: this is PayPal's real checkout flow using PayPal's public test environment. Use a <a href="https://developer.paypal.com/tools/sandbox/card-testing/" target="_blank" rel="noopener">PayPal sandbox test card</a> — no real money moves.</p>
   </main>
 
   <section class="supporters-section">
@@ -84,10 +99,17 @@
       <p id="successText">Your $3 coffee is on its way.</p>
       <div class="receipt">
         <div class="receipt-row"><span>Amount</span><span id="receiptAmount">$3.00</span></div>
-        <div class="receipt-row"><span>Transaction ID</span><span id="receiptId">TEST-000000</span></div>
-        <div class="receipt-row"><span>Status</span><span class="status-ok">Simulated success</span></div>
+        <div class="receipt-row"><span>PayPal Order ID</span><span id="receiptId">—</span></div>
+        <div class="receipt-row"><span>Status</span><span class="status-ok" id="receiptStatus">Sandbox success</span></div>
       </div>
       <button class="close-btn" id="closeModalBtn">Close</button>
+    </div>
+
+    <div class="modal-state hidden" id="stateError">
+      <div class="success-icon">⚠️</div>
+      <h3>Payment failed</h3>
+      <p id="errorText">Something went wrong with the sandbox checkout.</p>
+      <button class="close-btn" id="closeErrorBtn">Close</button>
     </div>
 
   </div>

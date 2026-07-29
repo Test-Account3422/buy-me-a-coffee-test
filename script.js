@@ -1,25 +1,40 @@
 const STORAGE_KEY = 'bmc_test_supporters';
 
+const CURRENCIES = {
+  USD: { symbol: '$', decimals: 2 },
+  EUR: { symbol: '€', decimals: 2 },
+  GBP: { symbol: '£', decimals: 2 },
+  CAD: { symbol: 'CA$', decimals: 2 },
+  AUD: { symbol: 'A$', decimals: 2 },
+  JPY: { symbol: '¥', decimals: 0 }
+};
+
 const amountGrid = document.getElementById('amountGrid');
 const customAmountInput = document.getElementById('customAmount');
+const currencySymbolEl = document.getElementById('currencySymbol');
+const currencySelect = document.getElementById('currencySelect');
 const nameInput = document.getElementById('name');
 const messageInput = document.getElementById('message');
-const supportBtn = document.getElementById('supportBtn');
-const supportBtnLabel = document.getElementById('supportBtnLabel');
+const amountWarning = document.getElementById('amountWarning');
 
 const modalOverlay = document.getElementById('modalOverlay');
 const stateProcessing = document.getElementById('stateProcessing');
 const stateSuccess = document.getElementById('stateSuccess');
+const stateError = document.getElementById('stateError');
 const successText = document.getElementById('successText');
 const receiptAmount = document.getElementById('receiptAmount');
 const receiptId = document.getElementById('receiptId');
 const closeModalBtn = document.getElementById('closeModalBtn');
+const errorText = document.getElementById('errorText');
+const closeErrorBtn = document.getElementById('closeErrorBtn');
 
 const supporterCountEl = document.getElementById('supporterCount');
 const totalRaisedEl = document.getElementById('totalRaised');
+const statsCurrencyNote = document.getElementById('statsCurrencyNote');
 const supportersListEl = document.getElementById('supportersList');
 
 let selectedAmount = 3;
+let currentCurrency = 'USD';
 
 function loadSupporters() {
   try {
@@ -34,14 +49,17 @@ function saveSupporters(list) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
 }
 
-function formatMoney(amount) {
-  return '$' + amount.toFixed(2).replace(/\.00$/, '');
+function formatMoney(amount, currency) {
+  const meta = CURRENCIES[currency] || CURRENCIES.USD;
+  return meta.symbol + amount.toFixed(meta.decimals);
 }
 
 function renderStats(list) {
-  const total = list.reduce((sum, s) => sum + s.amount, 0);
-  supporterCountEl.textContent = list.length;
-  totalRaisedEl.textContent = formatMoney(total);
+  const inCurrency = list.filter((s) => (s.currency || 'USD') === currentCurrency);
+  const total = inCurrency.reduce((sum, s) => sum + s.amount, 0);
+  supporterCountEl.textContent = inCurrency.length;
+  totalRaisedEl.textContent = formatMoney(total, currentCurrency);
+  statsCurrencyNote.textContent = `raised in ${currentCurrency}`;
 }
 
 function renderSupporters() {
@@ -66,7 +84,7 @@ function renderSupporters() {
 
     const amountSpan = document.createElement('span');
     amountSpan.className = 'supporter-amount';
-    amountSpan.textContent = formatMoney(s.amount);
+    amountSpan.textContent = formatMoney(s.amount, s.currency || 'USD');
 
     row.appendChild(nameSpan);
     row.appendChild(amountSpan);
@@ -83,6 +101,14 @@ function renderSupporters() {
   });
 }
 
+function refreshAmountButtonLabels() {
+  const symbol = CURRENCIES[currentCurrency].symbol;
+  document.querySelectorAll('.amount-btn').forEach((btn) => {
+    btn.textContent = `${btn.dataset.cups} ${symbol}${btn.dataset.amount}`;
+  });
+  currencySymbolEl.textContent = symbol;
+}
+
 function setSelectedAmount(amount, sourceBtn) {
   selectedAmount = amount;
   document.querySelectorAll('.amount-btn').forEach((btn) => btn.classList.remove('selected'));
@@ -90,12 +116,6 @@ function setSelectedAmount(amount, sourceBtn) {
     sourceBtn.classList.add('selected');
     customAmountInput.value = '';
   }
-  updateSupportButtonLabel();
-}
-
-function updateSupportButtonLabel() {
-  const amount = getEffectiveAmount();
-  supportBtnLabel.textContent = amount > 0 ? `Support — ${formatMoney(amount)}` : 'Support';
 }
 
 function getEffectiveAmount() {
@@ -114,59 +134,132 @@ customAmountInput.addEventListener('input', () => {
   if (customAmountInput.value) {
     document.querySelectorAll('.amount-btn').forEach((btn) => btn.classList.remove('selected'));
   }
-  updateSupportButtonLabel();
 });
 
-function generateTransactionId() {
-  const rand = Math.floor(Math.random() * 1e9).toString(36).toUpperCase();
-  return `TEST-${rand}`;
-}
-
-function openModal() {
+function openModal(state) {
   modalOverlay.classList.add('visible');
-  stateProcessing.classList.remove('hidden');
-  stateSuccess.classList.add('hidden');
+  stateProcessing.classList.toggle('hidden', state !== 'processing');
+  stateSuccess.classList.toggle('hidden', state !== 'success');
+  stateError.classList.toggle('hidden', state !== 'error');
 }
 
 function closeModal() {
   modalOverlay.classList.remove('visible');
 }
 
-supportBtn.addEventListener('click', () => {
-  const amount = getEffectiveAmount();
-  if (!amount || amount <= 0) {
-    customAmountInput.focus();
-    return;
-  }
-
-  supportBtn.disabled = true;
-  openModal();
-
-  const name = nameInput.value.trim();
-  const message = messageInput.value.trim();
-
-  setTimeout(() => {
-    const list = loadSupporters();
-    list.push({ name, message, amount, ts: Date.now() });
-    saveSupporters(list);
-    renderSupporters();
-
-    stateProcessing.classList.add('hidden');
-    stateSuccess.classList.remove('hidden');
-    successText.textContent = `Your ${formatMoney(amount)} coffee is on its way.`;
-    receiptAmount.textContent = formatMoney(amount);
-    receiptId.textContent = generateTransactionId();
-
-    supportBtn.disabled = false;
-  }, 1400);
-});
-
 closeModalBtn.addEventListener('click', closeModal);
+closeErrorBtn.addEventListener('click', closeModal);
 modalOverlay.addEventListener('click', (e) => {
   if (e.target === modalOverlay) closeModal();
 });
 
+// --- PayPal sandbox checkout ---
+// client-id=sb is PayPal's public test client ID, so this runs against PayPal's
+// real sandbox environment without needing an account yet. The SDK's currency is
+// fixed per script load, so switching currency reloads the SDK script.
+
+let paypalScriptEl = null;
+let paypalButtonsInstance = null;
+
+function loadPaypalSdk(currency) {
+  return new Promise((resolve, reject) => {
+    if (paypalScriptEl) paypalScriptEl.remove();
+    delete window.paypal;
+
+    const script = document.createElement('script');
+    script.src = `https://www.paypal.com/sdk/js?client-id=sb&currency=${currency}&intent=capture`;
+    script.onload = resolve;
+    script.onerror = reject;
+    document.body.appendChild(script);
+    paypalScriptEl = script;
+  });
+}
+
+function renderPaypalButtons() {
+  const container = document.getElementById('paypal-button-container');
+  container.innerHTML = '';
+
+  if (paypalButtonsInstance) {
+    try { paypalButtonsInstance.close(); } catch {}
+  }
+
+  paypalButtonsInstance = paypal.Buttons({
+    style: { layout: 'vertical', color: 'gold', label: 'donate', height: 45 },
+
+    createOrder: function (data, actions) {
+      const amount = getEffectiveAmount();
+      const meta = CURRENCIES[currentCurrency];
+
+      if (!amount || amount < 1) {
+        amountWarning.classList.remove('hidden');
+        return Promise.reject(new Error('invalid amount'));
+      }
+      amountWarning.classList.add('hidden');
+
+      return actions.order.create({
+        purchase_units: [{
+          description: (messageInput.value.trim() || 'Coffee donation').slice(0, 127),
+          amount: {
+            value: amount.toFixed(meta.decimals),
+            currency_code: currentCurrency
+          }
+        }]
+      });
+    },
+
+    onApprove: function (data, actions) {
+      openModal('processing');
+      return actions.order.capture().then(function (details) {
+        const capturedValue = details.purchase_units?.[0]?.payments?.captures?.[0]?.amount?.value;
+        const amount = capturedValue !== undefined ? parseFloat(capturedValue) : getEffectiveAmount();
+        const currency = details.purchase_units?.[0]?.payments?.captures?.[0]?.amount?.currency_code || currentCurrency;
+
+        const list = loadSupporters();
+        list.push({
+          name: nameInput.value.trim(),
+          message: messageInput.value.trim(),
+          amount,
+          currency,
+          ts: Date.now()
+        });
+        saveSupporters(list);
+        renderSupporters();
+
+        successText.textContent = `Your ${formatMoney(amount, currency)} coffee is on its way.`;
+        receiptAmount.textContent = formatMoney(amount, currency);
+        receiptId.textContent = details.id;
+        openModal('success');
+      });
+    },
+
+    onCancel: function () {
+      closeModal();
+    },
+
+    onError: function (err) {
+      console.error(err);
+      errorText.textContent = 'The sandbox checkout could not be completed. Please try again.';
+      openModal('error');
+    }
+  });
+
+  paypalButtonsInstance.render('#paypal-button-container');
+}
+
+async function setCurrency(currency) {
+  currentCurrency = currency;
+  refreshAmountButtonLabels();
+  renderStats(loadSupporters());
+  await loadPaypalSdk(currency);
+  renderPaypalButtons();
+}
+
+currencySelect.addEventListener('change', () => {
+  setCurrency(currencySelect.value);
+});
+
 // init
 document.querySelector('.amount-btn[data-amount="3"]').classList.add('selected');
-updateSupportButtonLabel();
+refreshAmountButtonLabels();
 renderSupporters();
+setCurrency(currentCurrency);
