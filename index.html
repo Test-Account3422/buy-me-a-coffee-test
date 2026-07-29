@@ -82,6 +82,17 @@
     </ul>
   </section>
 
+  <section class="admin-section">
+    <button class="admin-toggle" id="adminToggle">⚙ Admin</button>
+    <div class="admin-panel hidden" id="adminPanel">
+      <label for="adminPassword">Admin password</label>
+      <input type="password" id="adminPassword" placeholder="Password" autocomplete="off">
+      <button class="admin-reset-btn" id="adminResetBtn">Reset all donation data</button>
+      <p class="admin-error hidden" id="adminError">Incorrect password.</p>
+      <p class="admin-hint">Client-side only — not real security, just a click-guard for this demo.</p>
+    </div>
+  </section>
+
 </div>
 
 <div class="modal-overlay" id="modalOverlay">

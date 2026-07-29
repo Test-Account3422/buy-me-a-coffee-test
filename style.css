@@ -354,6 +354,82 @@ body {
   font-size: 13px;
 }
 
+.admin-section {
+  margin-top: 24px;
+  text-align: center;
+}
+
+.admin-toggle {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font-size: 12px;
+  cursor: pointer;
+  padding: 6px 10px;
+}
+
+.admin-toggle:hover {
+  color: var(--text);
+}
+
+.admin-panel {
+  max-width: 280px;
+  margin: 8px auto 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card-bg);
+  text-align: left;
+}
+
+.admin-panel label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.admin-panel input {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 2px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+  margin-bottom: 10px;
+  box-sizing: border-box;
+}
+
+.admin-reset-btn {
+  width: 100%;
+  padding: 10px;
+  border-radius: 8px;
+  border: none;
+  background: #b3261e;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.admin-reset-btn:hover {
+  opacity: 0.9;
+}
+
+.admin-error {
+  color: #b3261e;
+  font-size: 12px;
+  margin: 8px 0 0;
+}
+
+.admin-hint {
+  color: var(--text-muted);
+  font-size: 11px;
+  margin: 8px 0 0;
+}
+
 .modal-overlay {
   position: fixed;
   inset: 0;

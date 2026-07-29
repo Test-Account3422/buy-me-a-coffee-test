@@ -258,6 +258,30 @@ currencySelect.addEventListener('change', () => {
   setCurrency(currencySelect.value);
 });
 
+// --- Admin: reset demo data (client-side only, not real security) ---
+const ADMIN_PASSWORD = 'P732';
+const adminToggle = document.getElementById('adminToggle');
+const adminPanel = document.getElementById('adminPanel');
+const adminPasswordInput = document.getElementById('adminPassword');
+const adminResetBtn = document.getElementById('adminResetBtn');
+const adminError = document.getElementById('adminError');
+
+adminToggle.addEventListener('click', () => {
+  adminPanel.classList.toggle('hidden');
+});
+
+adminResetBtn.addEventListener('click', () => {
+  if (adminPasswordInput.value === ADMIN_PASSWORD) {
+    localStorage.removeItem(STORAGE_KEY);
+    renderSupporters();
+    adminError.classList.add('hidden');
+    adminPasswordInput.value = '';
+    adminPanel.classList.add('hidden');
+  } else {
+    adminError.classList.remove('hidden');
+  }
+});
+
 // init
 document.querySelector('.amount-btn[data-amount="3"]').classList.add('selected');
 refreshAmountButtonLabels();
