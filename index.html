@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Buy Me a Coffee</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="page">
+
+  <header class="hero">
+    <div class="avatar">☕</div>
+    <h1>Buy Me a Coffee</h1>
+    <p class="subtitle">This is a test/demo site — no real payments are processed.</p>
+    <div class="stats">
+      <div class="stat">
+        <span class="stat-value" id="supporterCount">0</span>
+        <span class="stat-label">supporters</span>
+      </div>
+      <div class="stat">
+        <span class="stat-value" id="totalRaised">$0</span>
+        <span class="stat-label">raised</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="card">
+    <h2>Choose an amount</h2>
+
+    <div class="amount-grid" id="amountGrid">
+      <button class="amount-btn" data-amount="3">☕ $3</button>
+      <button class="amount-btn" data-amount="5">☕☕ $5</button>
+      <button class="amount-btn" data-amount="10">☕☕☕ $10</button>
+    </div>
+
+    <div class="custom-amount">
+      <label for="customAmount">Or enter a custom amount</label>
+      <div class="custom-amount-input">
+        <span class="currency">$</span>
+        <input type="number" id="customAmount" min="1" max="10000" step="1" placeholder="15">
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="name">Your name <span class="optional">(optional)</span></label>
+      <input type="text" id="name" maxlength="40" placeholder="Anonymous">
+    </div>
+
+    <div class="field">
+      <label for="message">Say something nice <span class="optional">(optional)</span></label>
+      <textarea id="message" maxlength="200" rows="3" placeholder="Great work, keep it up!"></textarea>
+    </div>
+
+    <button class="support-btn" id="supportBtn">
+      <span id="supportBtnLabel">Support — $3</span>
+    </button>
+
+    <p class="disclaimer">🧪 Test mode: clicking "Support" simulates a payment. Nothing is charged and no real transaction occurs.</p>
+  </main>
+
+  <section class="supporters-section">
+    <h2>Recent supporters</h2>
+    <ul class="supporters-list" id="supportersList">
+      <li class="empty-state">No supporters yet — be the first!</li>
+    </ul>
+  </section>
+
+</div>
+
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal" id="modal">
+
+    <div class="modal-state" id="stateProcessing">
+      <div class="spinner"></div>
+      <h3>Processing payment…</h3>
+      <p>Talking to the (fake) payment processor.</p>
+    </div>
+
+    <div class="modal-state hidden" id="stateSuccess">
+      <div class="success-icon">✅</div>
+      <h3>Thank you!</h3>
+      <p id="successText">Your $3 coffee is on its way.</p>
+      <div class="receipt">
+        <div class="receipt-row"><span>Amount</span><span id="receiptAmount">$3.00</span></div>
+        <div class="receipt-row"><span>Transaction ID</span><span id="receiptId">TEST-000000</span></div>
+        <div class="receipt-row"><span>Status</span><span class="status-ok">Simulated success</span></div>
+      </div>
+      <button class="close-btn" id="closeModalBtn">Close</button>
+    </div>
+
+  </div>
+</div>
+
+<script src="script.js"></script>
+</body>
+</html>
