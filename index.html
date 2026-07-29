@@ -21,7 +21,7 @@
       </div>
       <div class="stat">
         <span class="stat-value" id="totalRaised">$0</span>
-        <span class="stat-label" id="statsCurrencyNote">raised in USD</span>
+        <span class="stat-label">raised (USD)</span>
       </div>
     </div>
   </header>
@@ -38,6 +38,8 @@
           <option value="CAD">CAD — CA$</option>
           <option value="AUD">AUD — A$</option>
           <option value="JPY">JPY — ¥</option>
+          <option value="AED">AED — د.إ</option>
+          <option value="BHD">BHD — .د.ب</option>
         </select>
       </div>
     </div>
@@ -56,7 +58,7 @@
       </div>
     </div>
 
-    <p class="currency-note">Amounts are the same number in whatever currency you pick (no currency conversion) — just for testing PayPal's multi-currency checkout.</p>
+    <p class="currency-note">Pick a currency just to see the amount converted — the actual PayPal charge always happens in USD. <span id="usdEquivalent">≈ $3.00 USD</span>. (Fixed demo exchange rates, not live rates.)</p>
 
     <div class="field">
       <label for="name">Your name <span class="optional">(optional)</span></label>
@@ -109,7 +111,8 @@
       <h3>Thank you!</h3>
       <p id="successText">Your $3 coffee is on its way.</p>
       <div class="receipt">
-        <div class="receipt-row"><span>Amount</span><span id="receiptAmount">$3.00</span></div>
+        <div class="receipt-row" id="receiptNativeRow"><span>You gave</span><span id="receiptNative">AED 11.00</span></div>
+        <div class="receipt-row"><span>Charged (USD)</span><span id="receiptAmount">$3.00</span></div>
         <div class="receipt-row"><span>PayPal Order ID</span><span id="receiptId">—</span></div>
         <div class="receipt-row"><span>Status</span><span class="status-ok" id="receiptStatus">Sandbox success</span></div>
       </div>
@@ -126,6 +129,7 @@
   </div>
 </div>
 
+<script src="https://www.paypal.com/sdk/js?client-id=sb&currency=USD&intent=capture"></script>
 <script src="script.js"></script>
 </body>
 </html>

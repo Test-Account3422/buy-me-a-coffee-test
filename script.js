@@ -1,18 +1,25 @@
 const STORAGE_KEY = 'bmc_test_supporters';
 
+// Fixed approximate demo rates: 1 unit of currency = this many USD.
+// Not live rates — just enough to demo currency conversion.
 const CURRENCIES = {
-  USD: { symbol: '$', decimals: 2 },
-  EUR: { symbol: '€', decimals: 2 },
-  GBP: { symbol: '£', decimals: 2 },
-  CAD: { symbol: 'CA$', decimals: 2 },
-  AUD: { symbol: 'A$', decimals: 2 },
-  JPY: { symbol: '¥', decimals: 0 }
+  USD: { symbol: '$', decimals: 2, rateToUsd: 1 },
+  EUR: { symbol: '€', decimals: 2, rateToUsd: 1.08 },
+  GBP: { symbol: '£', decimals: 2, rateToUsd: 1.27 },
+  CAD: { symbol: 'CA$', decimals: 2, rateToUsd: 0.73 },
+  AUD: { symbol: 'A$', decimals: 2, rateToUsd: 0.66 },
+  JPY: { symbol: '¥', decimals: 0, rateToUsd: 0.0064 },
+  AED: { symbol: 'AED', decimals: 2, rateToUsd: 0.2723 },
+  BHD: { symbol: 'BHD', decimals: 3, rateToUsd: 2.6596 }
 };
+
+const PRESET_USD_AMOUNTS = [3, 5, 10];
 
 const amountGrid = document.getElementById('amountGrid');
 const customAmountInput = document.getElementById('customAmount');
 const currencySymbolEl = document.getElementById('currencySymbol');
 const currencySelect = document.getElementById('currencySelect');
+const usdEquivalentEl = document.getElementById('usdEquivalent');
 const nameInput = document.getElementById('name');
 const messageInput = document.getElementById('message');
 const amountWarning = document.getElementById('amountWarning');
@@ -22,6 +29,8 @@ const stateProcessing = document.getElementById('stateProcessing');
 const stateSuccess = document.getElementById('stateSuccess');
 const stateError = document.getElementById('stateError');
 const successText = document.getElementById('successText');
+const receiptNativeRow = document.getElementById('receiptNativeRow');
+const receiptNative = document.getElementById('receiptNative');
 const receiptAmount = document.getElementById('receiptAmount');
 const receiptId = document.getElementById('receiptId');
 const closeModalBtn = document.getElementById('closeModalBtn');
@@ -30,10 +39,9 @@ const closeErrorBtn = document.getElementById('closeErrorBtn');
 
 const supporterCountEl = document.getElementById('supporterCount');
 const totalRaisedEl = document.getElementById('totalRaised');
-const statsCurrencyNote = document.getElementById('statsCurrencyNote');
 const supportersListEl = document.getElementById('supportersList');
 
-let selectedAmount = 3;
+let selectedAmount = PRESET_USD_AMOUNTS[0];
 let currentCurrency = 'USD';
 
 function loadSupporters() {
@@ -54,12 +62,18 @@ function formatMoney(amount, currency) {
   return meta.symbol + amount.toFixed(meta.decimals);
 }
 
+function toUsd(amount, currency) {
+  return amount * (CURRENCIES[currency] || CURRENCIES.USD).rateToUsd;
+}
+
+function fromUsd(usdAmount, currency) {
+  return usdAmount / (CURRENCIES[currency] || CURRENCIES.USD).rateToUsd;
+}
+
 function renderStats(list) {
-  const inCurrency = list.filter((s) => (s.currency || 'USD') === currentCurrency);
-  const total = inCurrency.reduce((sum, s) => sum + s.amount, 0);
-  supporterCountEl.textContent = inCurrency.length;
-  totalRaisedEl.textContent = formatMoney(total, currentCurrency);
-  statsCurrencyNote.textContent = `raised in ${currentCurrency}`;
+  const total = list.reduce((sum, s) => sum + s.usdAmount, 0);
+  supporterCountEl.textContent = list.length;
+  totalRaisedEl.textContent = formatMoney(total, 'USD');
 }
 
 function renderSupporters() {
@@ -84,7 +98,7 @@ function renderSupporters() {
 
     const amountSpan = document.createElement('span');
     amountSpan.className = 'supporter-amount';
-    amountSpan.textContent = formatMoney(s.amount, s.currency || 'USD');
+    amountSpan.textContent = formatMoney(s.nativeAmount, s.nativeCurrency || 'USD');
 
     row.appendChild(nameSpan);
     row.appendChild(amountSpan);
@@ -102,11 +116,27 @@ function renderSupporters() {
 }
 
 function refreshAmountButtonLabels() {
-  const symbol = CURRENCIES[currentCurrency].symbol;
-  document.querySelectorAll('.amount-btn').forEach((btn) => {
-    btn.textContent = `${btn.dataset.cups} ${symbol}${btn.dataset.amount}`;
+  const decimals = CURRENCIES[currentCurrency].decimals;
+
+  document.querySelectorAll('.amount-btn').forEach((btn, i) => {
+    const displayAmount = fromUsd(PRESET_USD_AMOUNTS[i], currentCurrency);
+    btn.dataset.amount = displayAmount.toFixed(decimals);
+    btn.textContent = `${btn.dataset.cups} ${formatMoney(displayAmount, currentCurrency)}`;
   });
-  currencySymbolEl.textContent = symbol;
+  currencySymbolEl.textContent = CURRENCIES[currentCurrency].symbol;
+
+  const selectedBtn = document.querySelector('.amount-btn.selected');
+  if (selectedBtn) {
+    selectedAmount = parseFloat(selectedBtn.dataset.amount);
+  }
+
+  updateUsdEquivalent();
+}
+
+function updateUsdEquivalent() {
+  const amount = getEffectiveAmount();
+  const usd = toUsd(amount, currentCurrency);
+  usdEquivalentEl.textContent = `≈ ${formatMoney(usd, 'USD')} USD`;
 }
 
 function setSelectedAmount(amount, sourceBtn) {
@@ -116,6 +146,7 @@ function setSelectedAmount(amount, sourceBtn) {
     sourceBtn.classList.add('selected');
     customAmountInput.value = '';
   }
+  updateUsdEquivalent();
 }
 
 function getEffectiveAmount() {
@@ -134,6 +165,12 @@ customAmountInput.addEventListener('input', () => {
   if (customAmountInput.value) {
     document.querySelectorAll('.amount-btn').forEach((btn) => btn.classList.remove('selected'));
   }
+  updateUsdEquivalent();
+});
+
+currencySelect.addEventListener('change', () => {
+  currentCurrency = currencySelect.value;
+  refreshAmountButtonLabels();
 });
 
 function openModal(state) {
@@ -155,42 +192,18 @@ modalOverlay.addEventListener('click', (e) => {
 
 // --- PayPal sandbox checkout ---
 // client-id=sb is PayPal's public test client ID, so this runs against PayPal's
-// real sandbox environment without needing an account yet. The SDK's currency is
-// fixed per script load, so switching currency reloads the SDK script.
+// real sandbox environment without needing an account yet. The SDK/order always
+// uses USD; the currency picker only converts the displayed amount.
 
-let paypalScriptEl = null;
-let paypalButtonsInstance = null;
-
-function loadPaypalSdk(currency) {
-  return new Promise((resolve, reject) => {
-    if (paypalScriptEl) paypalScriptEl.remove();
-    delete window.paypal;
-
-    const script = document.createElement('script');
-    script.src = `https://www.paypal.com/sdk/js?client-id=sb&currency=${currency}&intent=capture`;
-    script.onload = resolve;
-    script.onerror = reject;
-    document.body.appendChild(script);
-    paypalScriptEl = script;
-  });
-}
-
-function renderPaypalButtons() {
-  const container = document.getElementById('paypal-button-container');
-  container.innerHTML = '';
-
-  if (paypalButtonsInstance) {
-    try { paypalButtonsInstance.close(); } catch {}
-  }
-
-  paypalButtonsInstance = paypal.Buttons({
+if (window.paypal) {
+  paypal.Buttons({
     style: { layout: 'vertical', color: 'gold', label: 'donate', height: 45 },
 
     createOrder: function (data, actions) {
-      const amount = getEffectiveAmount();
-      const meta = CURRENCIES[currentCurrency];
+      const nativeAmount = getEffectiveAmount();
+      const usdAmount = toUsd(nativeAmount, currentCurrency);
 
-      if (!amount || amount < 1) {
+      if (!usdAmount || usdAmount < 1) {
         amountWarning.classList.remove('hidden');
         return Promise.reject(new Error('invalid amount'));
       }
@@ -200,8 +213,8 @@ function renderPaypalButtons() {
         purchase_units: [{
           description: (messageInput.value.trim() || 'Coffee donation').slice(0, 127),
           amount: {
-            value: amount.toFixed(meta.decimals),
-            currency_code: currentCurrency
+            value: usdAmount.toFixed(2),
+            currency_code: 'USD'
           }
         }]
       });
@@ -209,24 +222,34 @@ function renderPaypalButtons() {
 
     onApprove: function (data, actions) {
       openModal('processing');
+      const nativeAmount = getEffectiveAmount();
+      const nativeCurrency = currentCurrency;
+
       return actions.order.capture().then(function (details) {
         const capturedValue = details.purchase_units?.[0]?.payments?.captures?.[0]?.amount?.value;
-        const amount = capturedValue !== undefined ? parseFloat(capturedValue) : getEffectiveAmount();
-        const currency = details.purchase_units?.[0]?.payments?.captures?.[0]?.amount?.currency_code || currentCurrency;
+        const usdAmount = capturedValue !== undefined ? parseFloat(capturedValue) : toUsd(nativeAmount, nativeCurrency);
 
         const list = loadSupporters();
         list.push({
           name: nameInput.value.trim(),
           message: messageInput.value.trim(),
-          amount,
-          currency,
+          nativeAmount,
+          nativeCurrency,
+          usdAmount,
           ts: Date.now()
         });
         saveSupporters(list);
         renderSupporters();
 
-        successText.textContent = `Your ${formatMoney(amount, currency)} coffee is on its way.`;
-        receiptAmount.textContent = formatMoney(amount, currency);
+        successText.textContent = `Your ${formatMoney(usdAmount, 'USD')} coffee is on its way.`;
+
+        if (nativeCurrency === 'USD') {
+          receiptNativeRow.classList.add('hidden');
+        } else {
+          receiptNativeRow.classList.remove('hidden');
+          receiptNative.textContent = formatMoney(nativeAmount, nativeCurrency);
+        }
+        receiptAmount.textContent = formatMoney(usdAmount, 'USD');
         receiptId.textContent = details.id;
         openModal('success');
       });
@@ -241,22 +264,8 @@ function renderPaypalButtons() {
       errorText.textContent = 'The sandbox checkout could not be completed. Please try again.';
       openModal('error');
     }
-  });
-
-  paypalButtonsInstance.render('#paypal-button-container');
+  }).render('#paypal-button-container');
 }
-
-async function setCurrency(currency) {
-  currentCurrency = currency;
-  refreshAmountButtonLabels();
-  renderStats(loadSupporters());
-  await loadPaypalSdk(currency);
-  renderPaypalButtons();
-}
-
-currencySelect.addEventListener('change', () => {
-  setCurrency(currencySelect.value);
-});
 
 // --- Admin: reset demo data (client-side only, not real security) ---
 const ADMIN_PASSWORD = 'P732';
@@ -286,4 +295,3 @@ adminResetBtn.addEventListener('click', () => {
 document.querySelector('.amount-btn[data-amount="3"]').classList.add('selected');
 refreshAmountButtonLabels();
 renderSupporters();
-setCurrency(currentCurrency);
