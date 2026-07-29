@@ -1,5 +1,3 @@
-const STORAGE_KEY = 'bmc_test_supporters';
-
 // Fixed approximate demo rates: 1 unit of currency = this many USD.
 // Not live rates — just enough to demo currency conversion.
 const CURRENCIES = {
@@ -15,10 +13,9 @@ const CURRENCIES = {
 
 const PRESET_USD_AMOUNTS = [3, 5, 10];
 
-// Real IRL donations — hardcoded so they survive the admin "reset" button
-// (which only clears localStorage) and any Vercel redeploy. ts values are
-// small sequential integers just to fix their relative order; any real
-// future donation (ts = Date.now()) will still sort after them as "recent".
+// Real IRL donations — hardcoded so they survive resets and redeploys.
+// ts values are small sequential integers just to fix their relative order;
+// real donations (ts = Date.now()) always sort after them as "recent".
 const SEED_SUPPORTERS = [
   { name: '', message: '', nativeAmount: 3, nativeCurrency: 'USD', usdAmount: 3, ts: 1 },
   { name: 'Ahmed', message: '', nativeAmount: 36.72, nativeCurrency: 'AED', usdAmount: 10.00, ts: 2 },
@@ -35,6 +32,8 @@ const usdEquivalentEl = document.getElementById('usdEquivalent');
 const nameInput = document.getElementById('name');
 const messageInput = document.getElementById('message');
 const amountWarning = document.getElementById('amountWarning');
+const modeBanner = document.getElementById('modeBanner');
+const disclaimerText = document.getElementById('disclaimerText');
 
 const modalOverlay = document.getElementById('modalOverlay');
 const stateProcessing = document.getElementById('stateProcessing');
@@ -55,24 +54,29 @@ const supportersListEl = document.getElementById('supportersList');
 
 let selectedAmount = PRESET_USD_AMOUNTS[0];
 let currentCurrency = 'USD';
+let siteMode = 'sandbox';
 
-function loadStoredSupporters() {
+async function fetchSupporters() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
+    const res = await fetch('/api/supporters');
+    if (!res.ok) throw new Error('bad response');
+    const data = await res.json();
+    return [...SEED_SUPPORTERS, ...(data.supporters || [])];
   } catch {
-    return [];
+    return [...SEED_SUPPORTERS];
   }
 }
 
-function loadSupporters() {
-  return [...SEED_SUPPORTERS, ...loadStoredSupporters()];
-}
-
-function addSupporter(entry) {
-  const stored = loadStoredSupporters();
-  stored.push(entry);
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
+async function postSupporter(entry) {
+  try {
+    await fetch('/api/supporters', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(entry)
+    });
+  } catch (err) {
+    console.error('Failed to save supporter', err);
+  }
 }
 
 function formatMoney(amount, currency) {
@@ -89,20 +93,12 @@ function fromUsd(usdAmount, currency) {
 }
 
 function renderStats(list) {
-  const total = list.reduce((sum, s) => sum + (s.usdAmount ?? s.amount ?? 0), 0);
+  const total = list.reduce((sum, s) => sum + (s.usdAmount ?? 0), 0);
   supporterCountEl.textContent = list.length;
   totalRaisedEl.textContent = formatMoney(total, 'USD');
 }
 
-function renderSupporters() {
-  const list = loadSupporters();
-  renderStats(list);
-
-  if (list.length === 0) {
-    supportersListEl.innerHTML = '<li class="empty-state">No supporters yet — be the first!</li>';
-    return;
-  }
-
+function renderSupportersList(list) {
   supportersListEl.innerHTML = '';
   list.slice().reverse().slice(0, 20).forEach((s) => {
     const li = document.createElement('li');
@@ -116,7 +112,7 @@ function renderSupporters() {
 
     const amountSpan = document.createElement('span');
     amountSpan.className = 'supporter-amount';
-    amountSpan.textContent = formatMoney(s.nativeAmount ?? s.amount ?? 0, s.nativeCurrency || s.currency || 'USD');
+    amountSpan.textContent = formatMoney(s.nativeAmount ?? 0, s.nativeCurrency || 'USD');
 
     row.appendChild(nameSpan);
     row.appendChild(amountSpan);
@@ -131,6 +127,18 @@ function renderSupporters() {
 
     supportersListEl.appendChild(li);
   });
+}
+
+async function refreshSupporters() {
+  const list = await fetchSupporters();
+  renderStats(list);
+
+  if (list.length === 0) {
+    supportersListEl.innerHTML = '<li class="empty-state">No supporters yet — be the first!</li>';
+    return;
+  }
+
+  renderSupportersList(list);
 }
 
 function refreshAmountButtonLabels() {
@@ -208,12 +216,40 @@ modalOverlay.addEventListener('click', (e) => {
   if (e.target === modalOverlay) closeModal();
 });
 
-// --- PayPal sandbox checkout ---
-// client-id=sb is PayPal's public test client ID, so this runs against PayPal's
-// real sandbox environment without needing an account yet. The SDK/order always
-// uses USD; the currency picker only converts the displayed amount.
+// --- PayPal checkout ---
+// Mode (sandbox vs live) and the matching PayPal client-id come from /api/mode,
+// which is shared server-side so an admin's toggle applies to every visitor.
+// The order itself always uses USD; the currency picker only converts the
+// displayed amount.
 
-if (window.paypal) {
+function applyModeUi(mode) {
+  siteMode = mode;
+  const isLive = mode === 'live';
+
+  modeBanner.textContent = isLive ? '🔴 LIVE MODE — real payments' : '🧪 Test mode — no real money moves';
+  modeBanner.classList.toggle('live', isLive);
+
+  disclaimerText.innerHTML = isLive
+    ? '🔴 Live mode: this charges a real card or PayPal balance. Real money moves.'
+    : '🧪 Sandbox test mode: this is PayPal\'s real checkout flow using PayPal\'s public test environment. Use a <a href="https://developer.paypal.com/tools/sandbox/card-testing/" target="_blank" rel="noopener">PayPal sandbox test card</a> — no real money moves.';
+
+  const adminCurrentMode = document.getElementById('adminCurrentMode');
+  if (adminCurrentMode) adminCurrentMode.textContent = mode;
+}
+
+function loadPaypalSdkAndRender(clientId) {
+  const script = document.createElement('script');
+  script.src = `https://www.paypal.com/sdk/js?client-id=${encodeURIComponent(clientId)}&currency=USD&intent=capture`;
+  script.onload = renderPaypalButtons;
+  script.onerror = () => {
+    errorText.textContent = 'Could not load PayPal SDK.';
+  };
+  document.body.appendChild(script);
+}
+
+function renderPaypalButtons() {
+  if (!window.paypal) return;
+
   paypal.Buttons({
     style: { layout: 'vertical', color: 'gold', label: 'donate', height: 45 },
 
@@ -243,19 +279,19 @@ if (window.paypal) {
       const nativeAmount = getEffectiveAmount();
       const nativeCurrency = currentCurrency;
 
-      return actions.order.capture().then(function (details) {
+      return actions.order.capture().then(async function (details) {
         const capturedValue = details.purchase_units?.[0]?.payments?.captures?.[0]?.amount?.value;
         const usdAmount = capturedValue !== undefined ? parseFloat(capturedValue) : toUsd(nativeAmount, nativeCurrency);
 
-        addSupporter({
+        await postSupporter({
           name: nameInput.value.trim(),
           message: messageInput.value.trim(),
           nativeAmount,
           nativeCurrency,
           usdAmount,
-          ts: Date.now()
+          orderId: details.id
         });
-        renderSupporters();
+        refreshSupporters();
 
         successText.textContent = `Your ${formatMoney(usdAmount, 'USD')} coffee is on its way.`;
 
@@ -277,32 +313,79 @@ if (window.paypal) {
 
     onError: function (err) {
       console.error(err);
-      errorText.textContent = 'The sandbox checkout could not be completed. Please try again.';
+      errorText.textContent = siteMode === 'live'
+        ? 'The checkout could not be completed. Please try again.'
+        : 'The sandbox checkout could not be completed. Please try again.';
       openModal('error');
     }
   }).render('#paypal-button-container');
 }
 
-// --- Admin: reset demo data (client-side only, not real security) ---
-const ADMIN_PASSWORD = 'P732';
+async function initMode() {
+  try {
+    const res = await fetch('/api/mode');
+    if (!res.ok) throw new Error('bad response');
+    const data = await res.json();
+    applyModeUi(data.mode);
+    loadPaypalSdkAndRender(data.clientId || 'sb');
+  } catch {
+    applyModeUi('sandbox');
+    loadPaypalSdkAndRender('sb');
+  }
+}
+
+// --- Admin panel ---
 const adminToggle = document.getElementById('adminToggle');
 const adminPanel = document.getElementById('adminPanel');
 const adminPasswordInput = document.getElementById('adminPassword');
 const adminResetBtn = document.getElementById('adminResetBtn');
 const adminError = document.getElementById('adminError');
+const setSandboxBtn = document.getElementById('setSandboxBtn');
+const setLiveBtn = document.getElementById('setLiveBtn');
 
 adminToggle.addEventListener('click', () => {
   adminPanel.classList.toggle('hidden');
 });
 
-adminResetBtn.addEventListener('click', () => {
-  if (adminPasswordInput.value === ADMIN_PASSWORD) {
-    localStorage.removeItem(STORAGE_KEY);
-    renderSupporters();
-    adminError.classList.add('hidden');
+async function setMode(mode) {
+  adminError.classList.add('hidden');
+  try {
+    const res = await fetch('/api/mode', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: adminPasswordInput.value, mode })
+    });
+    if (!res.ok) {
+      adminError.classList.remove('hidden');
+      return;
+    }
+    const data = await res.json();
+    applyModeUi(data.mode);
+    location.reload();
+  } catch {
+    adminError.classList.remove('hidden');
+  }
+}
+
+setSandboxBtn.addEventListener('click', () => setMode('sandbox'));
+setLiveBtn.addEventListener('click', () => setMode('live'));
+
+adminResetBtn.addEventListener('click', async () => {
+  adminError.classList.add('hidden');
+  try {
+    const res = await fetch('/api/reset', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: adminPasswordInput.value })
+    });
+    if (!res.ok) {
+      adminError.classList.remove('hidden');
+      return;
+    }
+    refreshSupporters();
     adminPasswordInput.value = '';
     adminPanel.classList.add('hidden');
-  } else {
+  } catch {
     adminError.classList.remove('hidden');
   }
 });
@@ -310,4 +393,5 @@ adminResetBtn.addEventListener('click', () => {
 // init
 document.querySelector('.amount-btn[data-amount="3"]').classList.add('selected');
 refreshAmountButtonLabels();
-renderSupporters();
+refreshSupporters();
+initMode();

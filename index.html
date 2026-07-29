@@ -10,6 +10,8 @@
 
 <div class="page">
 
+  <div class="mode-banner" id="modeBanner">🧪 Test mode — no real money moves</div>
+
   <header class="hero">
     <div class="avatar">☕</div>
     <h1>Buy Me a Coffee</h1>
@@ -74,7 +76,7 @@
 
     <div id="paypal-button-container"></div>
 
-    <p class="disclaimer">🧪 Sandbox test mode: this is PayPal's real checkout flow using PayPal's public test environment. Use a <a href="https://developer.paypal.com/tools/sandbox/card-testing/" target="_blank" rel="noopener">PayPal sandbox test card</a> — no real money moves.</p>
+    <p class="disclaimer" id="disclaimerText">🧪 Sandbox test mode: this is PayPal's real checkout flow using PayPal's public test environment. Use a <a href="https://developer.paypal.com/tools/sandbox/card-testing/" target="_blank" rel="noopener">PayPal sandbox test card</a> — no real money moves.</p>
   </main>
 
   <section class="supporters-section">
@@ -89,9 +91,18 @@
     <div class="admin-panel hidden" id="adminPanel">
       <label for="adminPassword">Admin password</label>
       <input type="password" id="adminPassword" placeholder="Password" autocomplete="off">
+
+      <div class="admin-mode-row">
+        <span>Current mode: <strong id="adminCurrentMode">—</strong></span>
+      </div>
+      <div class="admin-mode-buttons">
+        <button class="admin-mode-btn" id="setSandboxBtn">Switch to Sandbox</button>
+        <button class="admin-mode-btn admin-mode-btn-live" id="setLiveBtn">Switch to Live</button>
+      </div>
+
       <button class="admin-reset-btn" id="adminResetBtn">Reset all donation data</button>
-      <p class="admin-error hidden" id="adminError">Incorrect password.</p>
-      <p class="admin-hint">Client-side only — not real security, just a click-guard for this demo.</p>
+      <p class="admin-error hidden" id="adminError">Incorrect password, or mode isn't ready yet.</p>
+      <p class="admin-hint">Password is checked server-side now. Applies to every visitor immediately, not just this browser.</p>
     </div>
   </section>
 
@@ -129,7 +140,6 @@
   </div>
 </div>
 
-<script src="https://www.paypal.com/sdk/js?client-id=sb&currency=USD&intent=capture"></script>
 <script src="script.js"></script>
 </body>
 </html>
